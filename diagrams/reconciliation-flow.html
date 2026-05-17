@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KServe Reconciliation Flow</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 10px; color: #f59e0b; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 40px; font-size: 0.95rem; }
+  .flow-container { max-width: 900px; margin: 0 auto; }
+  .step { display: flex; align-items: flex-start; margin-bottom: 8px; }
+  .step-num { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; flex-shrink: 0; margin-right: 20px; }
+  .step-content { flex: 1; border-radius: 12px; padding: 20px; }
+  .step-content h3 { font-size: 1rem; margin-bottom: 6px; }
+  .step-content p { font-size: 0.85rem; color: #cbd5e1; line-height: 1.5; }
+  .step-content code { background: #1e293b; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; color: #38bdf8; }
+  .step-content .detail { margin-top: 10px; padding: 12px; background: rgba(0,0,0,0.3); border-radius: 8px; font-size: 0.82rem; }
+  .step-content .detail ul { list-style: none; padding: 0; }
+  .step-content .detail li { padding: 3px 0; }
+  .step-content .detail li::before { content: "• "; color: #64748b; }
+  .arrow-down { display: flex; justify-content: center; padding: 4px 0; }
+  .arrow-down span { display: block; width: 2px; height: 24px; position: relative; }
+  .arrow-down span::after { content: "▼"; position: absolute; bottom: -4px; left: -5px; font-size: 10px; }
+
+  .s1 .step-num { background: #7c3aed; color: white; }
+  .s1 .step-content { background: #2e1065; border: 1px solid #4c1d95; }
+  .s1 .step-content h3 { color: #c4b5fd; }
+  .s1 .arrow-down span { background: #7c3aed; }
+  .s1 .arrow-down span::after { color: #7c3aed; }
+
+  .s2 .step-num { background: #0891b2; color: white; }
+  .s2 .step-content { background: #083344; border: 1px solid #155e75; }
+  .s2 .step-content h3 { color: #67e8f9; }
+  .s2 .arrow-down span { background: #0891b2; }
+  .s2 .arrow-down span::after { color: #0891b2; }
+
+  .s3 .step-num { background: #059669; color: white; }
+  .s3 .step-content { background: #022c22; border: 1px solid #065f46; }
+  .s3 .step-content h3 { color: #6ee7b7; }
+  .s3 .arrow-down span { background: #059669; }
+  .s3 .arrow-down span::after { color: #059669; }
+
+  .s4 .step-num { background: #d97706; color: white; }
+  .s4 .step-content { background: #1c1006; border: 1px solid #78350f; }
+  .s4 .step-content h3 { color: #fcd34d; }
+  .s4 .arrow-down span { background: #d97706; }
+  .s4 .arrow-down span::after { color: #d97706; }
+
+  .s5 .step-num { background: #dc2626; color: white; }
+  .s5 .step-content { background: #1c0606; border: 1px solid #7f1d1d; }
+  .s5 .step-content h3 { color: #fca5a5; }
+
+  .sub-reconcilers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+  .sub-r { background: rgba(0,0,0,0.3); border: 1px solid #334155; border-radius: 8px; padding: 12px; }
+  .sub-r h4 { font-size: 0.82rem; margin-bottom: 4px; color: #38bdf8; }
+  .sub-r p { font-size: 0.78rem; color: #94a3b8; }
+  .sub-r .creates { font-size: 0.75rem; color: #6ee7b7; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>InferenceService Reconciliation Flow</h1>
+<p class="subtitle">What happens when you <code style="background:#1e293b;padding:2px 8px;border-radius:4px;color:#f59e0b;">kubectl apply -f inferenceservice.yaml</code></p>
+
+<div class="flow-container">
+
+  <!-- Step 1 -->
+  <div class="step s1">
+    <div class="step-num">1</div>
+    <div class="step-content">
+      <h3>MUTATING WEBHOOK — Defaulting</h3>
+      <p>Intercepts the CREATE/UPDATE request and fills in defaults.</p>
+      <p><code>pkg/apis/serving/v1beta1/inference_service_defaults.go</code></p>
+      <div class="detail">
+        <ul>
+          <li>Reads <code>inferenceservice-config</code> ConfigMap for cluster defaults</li>
+          <li>Sets default ServingRuntime if not specified (matches modelFormat)</li>
+          <li>Sets default resource requests/limits (CPU, memory)</li>
+          <li>Sets default protocol version (v1 or v2)</li>
+          <li>Sets container ports</li>
+          <li>Applies deployment mode annotation if missing</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="arrow-down s1"><span></span></div>
+
+  <!-- Step 2 -->
+  <div class="step s1">
+    <div class="step-num">2</div>
+    <div class="step-content">
+      <h3>VALIDATING WEBHOOK — Validation</h3>
+      <p>Checks the spec is valid. Rejects the request if not.</p>
+      <p><code>pkg/apis/serving/v1beta1/inference_service_validation.go</code></p>
+      <div class="detail">
+        <ul>
+          <li>Predictor must be specified</li>
+          <li>Only one of (model, containers) per component</li>
+          <li>storageUri is valid format</li>
+          <li>Resource requests ≤ limits</li>
+          <li>min replicas ≤ max replicas</li>
+          <li>Runtime exists and supports the model format</li>
+          <li>GPU resources are whole numbers</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="arrow-down s1"><span></span></div>
+
+  <!-- Step 3 -->
+  <div class="step s2">
+    <div class="step-num">3</div>
+    <div class="step-content">
+      <h3>STORED IN etcd</h3>
+      <p>Kubernetes API server persists the validated InferenceService to etcd. The controller's watch cache gets notified.</p>
+    </div>
+  </div>
+  <div class="arrow-down s2"><span></span></div>
+
+  <!-- Step 4 -->
+  <div class="step s3">
+    <div class="step-num">4</div>
+    <div class="step-content">
+      <h3>CONTROLLER — Reconcile() triggered</h3>
+      <p>The InferenceService controller picks up the event and runs the reconciliation chain.</p>
+      <p><code>pkg/controller/v1beta1/inferenceservice/</code></p>
+
+      <div class="sub-reconcilers">
+        <div class="sub-r">
+          <h4>a. Runtime Resolution</h4>
+          <p>Match modelFormat to a (Cluster)ServingRuntime. Merge container spec.</p>
+          <div class="creates">→ Resolved PodSpec</div>
+        </div>
+        <div class="sub-r">
+          <h4>b. ModelConfig</h4>
+          <p>Create ConfigMap with model metadata for the server to read.</p>
+          <div class="creates">→ ConfigMap</div>
+        </div>
+        <div class="sub-r">
+          <h4>c. Raw Kube / Knative</h4>
+          <p>Create Deployment (raw) or Knative Service (serverless) for each component.</p>
+          <div class="creates">→ Deployment or KnativeService</div>
+        </div>
+        <div class="sub-r">
+          <h4>d. Service</h4>
+          <p>Create Kubernetes Service for each component (predictor, transformer, explainer).</p>
+          <div class="creates">→ K8s Service</div>
+        </div>
+        <div class="sub-r">
+          <h4>e. Ingress</h4>
+          <p>Create VirtualService (Istio), HTTPRoute (GatewayAPI), or Ingress (K8s).</p>
+          <div class="creates">→ Ingress resource</div>
+        </div>
+        <div class="sub-r">
+          <h4>f. Autoscaler</h4>
+          <p>Create HPA or KEDA ScaledObject based on autoscaler class annotation.</p>
+          <div class="creates">→ HPA or ScaledObject</div>
+        </div>
+        <div class="sub-r">
+          <h4>g. OTel</h4>
+          <p>Create OpenTelemetry Instrumentation for tracing/metrics.</p>
+          <div class="creates">→ OTel Instrumentation</div>
+        </div>
+        <div class="sub-r">
+          <h4>h. CA Bundle</h4>
+          <p>Mount CA certificates if custom TLS is configured.</p>
+          <div class="creates">→ ConfigMap mount</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="arrow-down s3"><span></span></div>
+
+  <!-- Step 5 -->
+  <div class="step s4">
+    <div class="step-num">5</div>
+    <div class="step-content">
+      <h3>POD MUTATION — Webhook on Pod CREATE</h3>
+      <p>When Kubernetes creates the pods, the Pod Mutator webhook injects additional containers.</p>
+      <p><code>pkg/webhook/admission/</code></p>
+      <div class="detail">
+        <ul>
+          <li><strong>Storage Initializer</strong> — Init container that downloads model from storageUri to /mnt/models</li>
+          <li><strong>Agent Sidecar</strong> — For multi-model serving or continuous model sync</li>
+          <li><strong>Credentials</strong> — AWS/GCS/Azure environment variables or mounted secrets</li>
+          <li><strong>CA Bundle</strong> — Mount custom CA certificates for TLS</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="arrow-down s4"><span></span></div>
+
+  <!-- Step 6 -->
+  <div class="step s4">
+    <div class="step-num">6</div>
+    <div class="step-content">
+      <h3>PODS START — Model Loading</h3>
+      <p>Init container downloads model → Model server starts → Loads model into memory → Ready to serve.</p>
+      <div class="detail">
+        <ul>
+          <li>Storage initializer downloads from S3/GCS/Azure/HTTP to /mnt/models</li>
+          <li>Model server reads from /mnt/models and loads into memory</li>
+          <li>Readiness probe passes → Pod marked Ready</li>
+          <li>Service endpoints updated → Traffic starts flowing</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="arrow-down s4"><span></span></div>
+
+  <!-- Step 7 -->
+  <div class="step s5">
+    <div class="step-num">7</div>
+    <div class="step-content">
+      <h3>STATUS UPDATE — Ready to Serve</h3>
+      <p>Controller updates InferenceService status with conditions and URL.</p>
+      <div class="detail">
+        <ul>
+          <li>PredictorReady: True</li>
+          <li>TransformerReady: True (if applicable)</li>
+          <li>IngressReady: True</li>
+          <li>Ready: True (all conditions met)</li>
+          <li>URL: http://my-model.default.example.com</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

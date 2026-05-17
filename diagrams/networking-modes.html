@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KServe Networking Modes</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 10px; color: #3b82f6; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 40px; font-size: 0.95rem; }
+  .modes { max-width: 1100px; margin: 0 auto; display: grid; gap: 24px; }
+  .mode { border-radius: 16px; padding: 24px; position: relative; overflow: hidden; }
+  .mode-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+  .mode h2 { font-size: 1.2rem; }
+  .mode .badge { padding: 4px 12px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+  .mode .desc { font-size: 0.88rem; color: #cbd5e1; margin-bottom: 20px; }
+  .flow-diagram { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; padding: 16px; background: rgba(0,0,0,0.3); border-radius: 10px; }
+  .flow-node { text-align: center; padding: 10px 14px; border-radius: 8px; font-size: 0.78rem; min-width: 100px; }
+  .flow-node strong { display: block; font-size: 0.82rem; margin-bottom: 3px; }
+  .flow-node small { color: #94a3b8; font-size: 0.7rem; }
+  .flow-sep { color: #475569; font-size: 1.4rem; flex-shrink: 0; }
+  .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pros, .cons { padding: 12px; border-radius: 8px; }
+  .pros { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.2); }
+  .cons { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2); }
+  .pros h4 { color: #6ee7b7; font-size: 0.8rem; margin-bottom: 6px; }
+  .cons h4 { color: #fca5a5; font-size: 0.8rem; margin-bottom: 6px; }
+  .pros li, .cons li { font-size: 0.78rem; color: #cbd5e1; padding: 2px 0; list-style: none; }
+  .pros li::before { content: "✓ "; color: #6ee7b7; }
+  .cons li::before { content: "✗ "; color: #fca5a5; }
+  .file-ref { margin-top: 12px; font-size: 0.78rem; color: #64748b; }
+  .file-ref code { background: rgba(0,0,0,0.3); padding: 2px 6px; border-radius: 4px; color: #38bdf8; font-size: 0.75rem; }
+
+  .m-istio { background: #172554; border: 2px solid #1d4ed8; }
+  .m-istio h2 { color: #60a5fa; }
+  .m-istio .badge { background: #1d4ed8; color: white; }
+  .m-istio .flow-node { background: #1e3a5f; border: 1px solid #2563eb; }
+  .m-istio .flow-node strong { color: #93c5fd; }
+
+  .m-gw { background: #1a1a2e; border: 2px solid #7c3aed; }
+  .m-gw h2 { color: #a78bfa; }
+  .m-gw .badge { background: #7c3aed; color: white; }
+  .m-gw .flow-node { background: #2e1065; border: 1px solid #6d28d9; }
+  .m-gw .flow-node strong { color: #c4b5fd; }
+
+  .m-knative { background: #022c22; border: 2px solid #059669; }
+  .m-knative h2 { color: #6ee7b7; }
+  .m-knative .badge { background: #059669; color: white; }
+  .m-knative .flow-node { background: #064e3b; border: 1px solid #047857; }
+  .m-knative .flow-node strong { color: #a7f3d0; }
+
+  .m-ingress { background: #1c1006; border: 2px solid #d97706; }
+  .m-ingress h2 { color: #fcd34d; }
+  .m-ingress .badge { background: #d97706; color: white; }
+  .m-ingress .flow-node { background: #451a03; border: 1px solid #b45309; }
+  .m-ingress .flow-node strong { color: #fde68a; }
+
+  .comparison { max-width: 1100px; margin: 40px auto 0; }
+  .comparison h2 { font-size: 1.2rem; color: #38bdf8; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 12px; overflow: hidden; }
+  th { background: #0f172a; padding: 12px 16px; text-align: left; font-size: 0.82rem; color: #94a3b8; border-bottom: 1px solid #334155; }
+  td { padding: 10px 16px; font-size: 0.82rem; color: #cbd5e1; border-bottom: 1px solid #1e293b; }
+  tr:last-child td { border-bottom: none; }
+  .yes { color: #6ee7b7; }
+  .no { color: #fca5a5; }
+  .partial { color: #fcd34d; }
+</style>
+</head>
+<body>
+<h1>KServe Networking Modes</h1>
+<p class="subtitle">Four ways to route traffic to your models — from full service mesh to basic ingress</p>
+
+<div class="modes">
+
+  <!-- ISTIO -->
+  <div class="mode m-istio">
+    <div class="mode-header">
+      <h2>Istio (VirtualService)</h2>
+      <span class="badge">Full Service Mesh</span>
+    </div>
+    <div class="desc">Uses Istio's IngressGateway (Envoy) and VirtualService for traffic routing. Full mTLS, traffic policies, and observability.</div>
+
+    <div class="flow-diagram">
+      <div class="flow-node"><strong>Client</strong><small>External</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Istio IngressGateway</strong><small>LoadBalancer</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>VirtualService</strong><small>Host + path routing</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Envoy Sidecar</strong><small>In-pod proxy</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Model Server</strong><small>:8080</small></div>
+    </div>
+
+    <div class="pros-cons">
+      <div class="pros">
+        <h4>Advantages</h4>
+        <ul>
+          <li>Full service mesh (mTLS between all services)</li>
+          <li>Traffic splitting for canary rollouts</li>
+          <li>Rich traffic policies (retries, timeouts, circuit breaking)</li>
+          <li>Built-in observability (Kiali, Jaeger)</li>
+        </ul>
+      </div>
+      <div class="cons">
+        <h4>Disadvantages</h4>
+        <ul>
+          <li>Heavy dependency (Istio control plane + data plane)</li>
+          <li>Envoy sidecar adds latency and memory per pod</li>
+          <li>Complex to debug networking issues</li>
+        </ul>
+      </div>
+    </div>
+    <div class="file-ref">File: <code>reconcilers/ingress/ingress_reconciler.go</code> (creates VirtualService)</div>
+  </div>
+
+  <!-- GATEWAY API -->
+  <div class="mode m-gw">
+    <div class="mode-header">
+      <h2>Gateway API (HTTPRoute)</h2>
+      <span class="badge">K8s Standard</span>
+    </div>
+    <div class="desc">Uses the Kubernetes Gateway API standard. Vendor-neutral — works with Istio, Envoy Gateway, Contour, or any Gateway API implementation.</div>
+
+    <div class="flow-diagram">
+      <div class="flow-node"><strong>Client</strong><small>External</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Gateway</strong><small>Cluster-managed</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>HTTPRoute</strong><small>Host + path rules</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>K8s Service</strong><small>ClusterIP</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Model Server</strong><small>:8080</small></div>
+    </div>
+
+    <div class="pros-cons">
+      <div class="pros">
+        <h4>Advantages</h4>
+        <ul>
+          <li>Standard Kubernetes API (not vendor-specific)</li>
+          <li>Supports traffic splitting via backendRef weights</li>
+          <li>Future of K8s networking</li>
+          <li>Works with multiple implementations</li>
+        </ul>
+      </div>
+      <div class="cons">
+        <h4>Disadvantages</h4>
+        <ul>
+          <li>Needs a Gateway API compatible controller installed</li>
+          <li>Some features still graduating (TLS, gRPC routes)</li>
+        </ul>
+      </div>
+    </div>
+    <div class="file-ref">File: <code>reconcilers/ingress/httproute_reconciler.go</code></div>
+  </div>
+
+  <!-- KNATIVE -->
+  <div class="mode m-knative">
+    <div class="mode-header">
+      <h2>Knative Serving (Serverless)</h2>
+      <span class="badge">Scale to Zero</span>
+    </div>
+    <div class="desc">Uses Knative's built-in networking. Scale-to-zero, revision-based deployments, and automatic traffic management.</div>
+
+    <div class="flow-diagram">
+      <div class="flow-node"><strong>Client</strong><small>External</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Knative Ingress</strong><small>net-istio/kourier</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Activator</strong><small>(when scaled to 0)</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Queue Proxy</strong><small>Knative sidecar</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Model Server</strong><small>:8080</small></div>
+    </div>
+
+    <div class="pros-cons">
+      <div class="pros">
+        <h4>Advantages</h4>
+        <ul>
+          <li>Scale-to-zero (save costs when idle)</li>
+          <li>Revision-based canary rollouts built-in</li>
+          <li>Request-based autoscaling (KPA)</li>
+          <li>Queue proxy handles concurrency enforcement</li>
+        </ul>
+      </div>
+      <div class="cons">
+        <h4>Disadvantages</h4>
+        <ul>
+          <li>Requires Knative Serving installed</li>
+          <li>Cold start latency (especially for large models)</li>
+          <li>Extra components (Activator, queue-proxy)</li>
+        </ul>
+      </div>
+    </div>
+    <div class="file-ref">File: <code>reconcilers/knative/ksvc_reconciler.go</code></div>
+  </div>
+
+  <!-- K8S INGRESS -->
+  <div class="mode m-ingress">
+    <div class="mode-header">
+      <h2>Kubernetes Ingress</h2>
+      <span class="badge">Simplest</span>
+    </div>
+    <div class="desc">Uses a standard Kubernetes Ingress resource with any ingress controller (nginx, traefik, etc.).</div>
+
+    <div class="flow-diagram">
+      <div class="flow-node"><strong>Client</strong><small>External</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Ingress Controller</strong><small>nginx / traefik</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>K8s Service</strong><small>ClusterIP</small></div>
+      <span class="flow-sep">→</span>
+      <div class="flow-node"><strong>Model Server</strong><small>:8080</small></div>
+    </div>
+
+    <div class="pros-cons">
+      <div class="pros">
+        <h4>Advantages</h4>
+        <ul>
+          <li>Simplest option — minimal dependencies</li>
+          <li>Works with any ingress controller</li>
+          <li>Easy to understand and debug</li>
+        </ul>
+      </div>
+      <div class="cons">
+        <h4>Disadvantages</h4>
+        <ul>
+          <li>No traffic splitting / canary support</li>
+          <li>No scale-to-zero</li>
+          <li>Limited traffic management features</li>
+        </ul>
+      </div>
+    </div>
+    <div class="file-ref">File: <code>reconcilers/ingress/kube_ingress_reconciler.go</code></div>
+  </div>
+</div>
+
+<!-- COMPARISON TABLE -->
+<div class="comparison">
+  <h2>Feature Comparison</h2>
+  <table>
+    <tr>
+      <th>Feature</th>
+      <th>Istio</th>
+      <th>Gateway API</th>
+      <th>Knative</th>
+      <th>K8s Ingress</th>
+    </tr>
+    <tr>
+      <td>Scale to zero</td>
+      <td class="no">No</td>
+      <td class="no">No</td>
+      <td class="yes">Yes</td>
+      <td class="no">No</td>
+    </tr>
+    <tr>
+      <td>Canary rollouts</td>
+      <td class="yes">Yes</td>
+      <td class="yes">Yes</td>
+      <td class="yes">Yes</td>
+      <td class="no">No</td>
+    </tr>
+    <tr>
+      <td>mTLS</td>
+      <td class="yes">Yes</td>
+      <td class="partial">Depends on impl</td>
+      <td class="partial">Depends on net layer</td>
+      <td class="no">No</td>
+    </tr>
+    <tr>
+      <td>Traffic policies</td>
+      <td class="yes">Rich (retries, circuit breaking)</td>
+      <td class="partial">Growing</td>
+      <td class="partial">Basic</td>
+      <td class="no">Minimal</td>
+    </tr>
+    <tr>
+      <td>Dependencies</td>
+      <td>Istio control + data plane</td>
+      <td>Gateway API controller</td>
+      <td>Knative Serving + net layer</td>
+      <td>Any ingress controller</td>
+    </tr>
+    <tr>
+      <td>Complexity</td>
+      <td class="partial">High</td>
+      <td class="yes">Medium</td>
+      <td class="partial">Medium-High</td>
+      <td class="yes">Low</td>
+    </tr>
+    <tr>
+      <td>Best for</td>
+      <td>Enterprise, security-first</td>
+      <td>Standard K8s, future-proof</td>
+      <td>Cost-sensitive, bursty traffic</td>
+      <td>Simple setups, dev/test</td>
+    </tr>
+  </table>
+</div>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KServe Complete Architecture Overview</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 10px; color: #38bdf8; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 40px; font-size: 0.95rem; }
+  .diagram { max-width: 1200px; margin: 0 auto; }
+  .section { margin-bottom: 40px; }
+  .section-title { font-size: 1.1rem; color: #38bdf8; margin-bottom: 16px; padding-left: 12px; border-left: 3px solid #38bdf8; }
+  .plane { border: 2px solid; border-radius: 16px; padding: 24px; margin-bottom: 24px; position: relative; }
+  .plane-label { position: absolute; top: -14px; left: 24px; background: #0f172a; padding: 0 12px; font-weight: 700; font-size: 1rem; letter-spacing: 0.05em; }
+  .control-plane { border-color: #8b5cf6; }
+  .control-plane .plane-label { color: #a78bfa; }
+  .data-plane { border-color: #10b981; }
+  .data-plane .plane-label { color: #34d399; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .box { border-radius: 10px; padding: 16px; flex: 1; min-width: 200px; }
+  .box h3 { font-size: 0.85rem; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .box p, .box li { font-size: 0.82rem; color: #cbd5e1; line-height: 1.6; }
+  .box ul { list-style: none; padding: 0; }
+  .box ul li::before { content: "→ "; color: #64748b; }
+  .purple { background: #1e1b4b; border: 1px solid #4c1d95; }
+  .purple h3 { color: #c4b5fd; }
+  .green { background: #022c22; border: 1px solid #065f46; }
+  .green h3 { color: #6ee7b7; }
+  .blue { background: #0c1929; border: 1px solid #1e3a5f; }
+  .blue h3 { color: #7dd3fc; }
+  .orange { background: #1c1006; border: 1px solid #78350f; }
+  .orange h3 { color: #fdba74; }
+  .connector { display: flex; justify-content: center; align-items: center; margin: 20px 0; }
+  .connector .arrow { width: 3px; height: 50px; background: linear-gradient(to bottom, #8b5cf6, #10b981); position: relative; }
+  .connector .arrow::after { content: "▼"; position: absolute; bottom: -16px; left: -6px; color: #10b981; font-size: 14px; }
+  .connector .label { color: #94a3b8; font-size: 0.8rem; margin-left: 12px; }
+  .flow { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 20px 0; }
+  .flow-box { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px 16px; font-size: 0.82rem; text-align: center; }
+  .flow-arrow { color: #64748b; font-size: 1.2rem; }
+  .legend { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin-top: 30px; padding: 16px; background: #1e293b; border-radius: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #94a3b8; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>KServe Complete Architecture</h1>
+<p class="subtitle">Control Plane (Go) manages Data Plane (Python) through Kubernetes reconciliation</p>
+
+<div class="diagram">
+
+  <!-- USER INTERACTION -->
+  <div class="section">
+    <div class="section-title">User Interaction Layer</div>
+    <div class="flow">
+      <div class="flow-box" style="border-color: #38bdf8;">
+        <strong style="color:#38bdf8;">kubectl apply</strong><br>
+        InferenceService YAML
+      </div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="border-color: #f59e0b;">
+        <strong style="color:#f59e0b;">K8s API Server</strong><br>
+        Authentication + Authorization
+      </div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="border-color: #a78bfa;">
+        <strong style="color:#a78bfa;">Webhooks</strong><br>
+        Default → Validate → Store
+      </div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="border-color: #f97316;">
+        <strong style="color:#f97316;">etcd</strong><br>
+        Persistent storage
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROL PLANE -->
+  <div class="plane control-plane">
+    <span class="plane-label">CONTROL PLANE — Go</span>
+
+    <div class="row">
+      <div class="box purple">
+        <h3>Controller Manager</h3>
+        <p><code>cmd/manager</code></p>
+        <ul>
+          <li>InferenceService controller</li>
+          <li>InferenceGraph controller</li>
+          <li>TrainedModel controller</li>
+          <li>ServingRuntime controller</li>
+          <li>LocalModel controllers</li>
+          <li>LLMInferenceService controller</li>
+        </ul>
+      </div>
+      <div class="box purple">
+        <h3>Webhooks</h3>
+        <p><code>pkg/webhook + pkg/apis</code></p>
+        <ul>
+          <li>InferenceService Defaulter</li>
+          <li>InferenceService Validator</li>
+          <li>Pod Mutator (inject storage init, agent sidecar, credentials)</li>
+          <li>ServingRuntime Validator</li>
+          <li>LLMInferenceService webhooks</li>
+        </ul>
+      </div>
+      <div class="box purple">
+        <h3>Sub-Reconcilers</h3>
+        <p><code>pkg/controller/v1beta1/inferenceservice/reconcilers/</code></p>
+        <ul>
+          <li>Raw Kube (Deployments)</li>
+          <li>Knative (KnativeServices)</li>
+          <li>Ingress (VirtualSvc/HTTPRoute)</li>
+          <li>Autoscaler (HPA/KEDA)</li>
+          <li>Service (K8s Services)</li>
+          <li>ModelConfig (ConfigMaps)</li>
+          <li>OTel (Observability)</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="box purple">
+        <h3>Core Packages</h3>
+        <ul>
+          <li><code>pkg/constants</code> — All shared constants</li>
+          <li><code>pkg/credentials</code> — Cloud cred injection</li>
+          <li><code>pkg/utils</code> — Shared utilities</li>
+          <li><code>pkg/client</code> — Generated K8s client</li>
+        </ul>
+      </div>
+      <div class="box purple">
+        <h3>CRD Types</h3>
+        <ul>
+          <li><code>v1beta1</code> — InferenceService</li>
+          <li><code>v1alpha1</code> — ServingRuntime, InferenceGraph, TrainedModel, LocalModel</li>
+          <li><code>v1alpha2</code> — LLMInferenceService</li>
+        </ul>
+      </div>
+      <div class="box purple">
+        <h3>Binaries</h3>
+        <ul>
+          <li><code>cmd/manager</code> — Main controller</li>
+          <li><code>cmd/agent</code> — Model download sidecar</li>
+          <li><code>cmd/router</code> — InferenceGraph router</li>
+          <li><code>cmd/llmisvc</code> — LLM controller</li>
+          <li><code>cmd/localmodel</code> — Cache controller</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONNECTOR -->
+  <div class="connector">
+    <div class="arrow"></div>
+    <span class="label">Creates & manages Kubernetes resources (Deployments, Services, Ingress, HPA)</span>
+  </div>
+
+  <!-- DATA PLANE -->
+  <div class="plane data-plane">
+    <span class="plane-label">DATA PLANE — Python + Prebuilt Servers</span>
+
+    <div class="row">
+      <div class="box green">
+        <h3>Model Servers (Predictors)</h3>
+        <ul>
+          <li>HuggingFace / vLLM (GenAI)</li>
+          <li>SKLearn (scikit-learn)</li>
+          <li>XGBoost</li>
+          <li>LightGBM</li>
+          <li>TensorFlow Serving</li>
+          <li>Triton Inference Server</li>
+          <li>ONNX Runtime</li>
+          <li>PaddlePaddle</li>
+          <li>PMML</li>
+          <li>Custom containers</li>
+        </ul>
+      </div>
+      <div class="box green">
+        <h3>KServe Python SDK</h3>
+        <p><code>python/kserve/</code></p>
+        <ul>
+          <li><strong>Server framework</strong></li>
+          <li>Model base class</li>
+          <li>ModelServer (FastAPI + Uvicorn)</li>
+          <li>V1 + V2 protocol handlers</li>
+          <li>gRPC support</li>
+          <li><strong>Client SDK</strong></li>
+          <li>KServeClient (K8s API)</li>
+          <li>predict(), explain()</li>
+        </ul>
+      </div>
+      <div class="box green">
+        <h3>Supporting Components</h3>
+        <ul>
+          <li><strong>Storage Initializer</strong> — Init container that downloads models from S3/GCS/Azure</li>
+          <li><strong>Agent Sidecar</strong> — Continuous model sync + multi-model support</li>
+          <li><strong>Queue Proxy Extension</strong> — Metrics for Knative autoscaling</li>
+          <li><strong>Transformers</strong> — Pre/post processing</li>
+          <li><strong>Explainers</strong> — SHAP, LIME, ART</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- NETWORKING -->
+  <div class="section">
+    <div class="section-title">Networking Layer</div>
+    <div class="row">
+      <div class="box blue">
+        <h3>Istio</h3>
+        <p>VirtualService-based routing, mTLS, traffic policies</p>
+      </div>
+      <div class="box blue">
+        <h3>Gateway API</h3>
+        <p>HTTPRoute-based routing, vendor-neutral standard</p>
+      </div>
+      <div class="box blue">
+        <h3>Knative</h3>
+        <p>Scale-to-zero, revision-based canary, KPA autoscaling</p>
+      </div>
+      <div class="box blue">
+        <h3>K8s Ingress</h3>
+        <p>Basic nginx/traefik ingress, simplest option</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIG -->
+  <div class="section">
+    <div class="section-title">Configuration & Deployment</div>
+    <div class="row">
+      <div class="box orange">
+        <h3>Kustomize</h3>
+        <p><code>config/</code></p>
+        <ul>
+          <li>CRD definitions</li>
+          <li>RBAC rules</li>
+          <li>Webhook config</li>
+          <li>Runtime defaults</li>
+          <li>Overlays (dev/test)</li>
+        </ul>
+      </div>
+      <div class="box orange">
+        <h3>Helm Charts</h3>
+        <p><code>charts/</code></p>
+        <ul>
+          <li>kserve-crd (CRDs)</li>
+          <li>kserve-resources (controller)</li>
+          <li>kserve-llmisvc-* (LLM)</li>
+          <li>kserve-localmodel-* (caching)</li>
+          <li>kserve-runtime-configs</li>
+        </ul>
+      </div>
+      <div class="box orange">
+        <h3>CI/CD</h3>
+        <p><code>.github/workflows/</code></p>
+        <ul>
+          <li>Go tests + lint</li>
+          <li>Python tests + lint</li>
+          <li>Image builds</li>
+          <li>E2E tests</li>
+          <li>Helm publish</li>
+          <li>Security scans</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEGEND -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6;"></div>Control Plane (Go)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#10b981;"></div>Data Plane (Python)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div>Networking</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#f97316;"></div>Configuration</div>
+  </div>
+</div>
+</body>
+</html>

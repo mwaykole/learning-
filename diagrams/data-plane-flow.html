@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KServe Data Plane Flow</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 10px; color: #10b981; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 40px; font-size: 0.95rem; }
+  .container { max-width: 1100px; margin: 0 auto; }
+  .section { margin-bottom: 40px; }
+  .section h2 { font-size: 1.15rem; margin-bottom: 16px; padding-left: 14px; border-left: 3px solid; }
+
+  /* Request flow */
+  .request-flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin: 20px 0; justify-content: center; }
+  .rf-node { text-align: center; padding: 16px; min-width: 140px; border-radius: 0; position: relative; display: flex; flex-direction: column; justify-content: center; }
+  .rf-node:first-child { border-radius: 12px 0 0 12px; }
+  .rf-node:last-child { border-radius: 0 12px 12px 0; }
+  .rf-node strong { display: block; font-size: 0.85rem; margin-bottom: 4px; }
+  .rf-node small { color: #94a3b8; font-size: 0.72rem; }
+  .rf-arrow { display: flex; align-items: center; padding: 0 2px; font-size: 1.6rem; font-weight: 300; }
+
+  .rf-client { background: #1e293b; border: 1px solid #334155; }
+  .rf-client strong { color: #e2e8f0; }
+  .rf-ingress { background: #172554; border: 1px solid #1d4ed8; }
+  .rf-ingress strong { color: #93c5fd; }
+  .rf-transform { background: #2e1065; border: 1px solid #6d28d9; }
+  .rf-transform strong { color: #c4b5fd; }
+  .rf-predict { background: #022c22; border: 1px solid #059669; }
+  .rf-predict strong { color: #6ee7b7; }
+  .rf-explain { background: #1c1006; border: 1px solid #b45309; }
+  .rf-explain strong { color: #fcd34d; }
+
+  /* Pod anatomy */
+  .pod { border: 2px solid #334155; border-radius: 14px; padding: 24px; background: #1e293b; margin: 20px 0; }
+  .pod-title { font-size: 0.85rem; color: #94a3b8; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.1em; }
+  .pod-containers { display: flex; gap: 16px; flex-wrap: wrap; }
+  .pod-ctnr { flex: 1; min-width: 180px; border-radius: 10px; padding: 16px; }
+  .pod-ctnr h4 { font-size: 0.85rem; margin-bottom: 8px; }
+  .pod-ctnr p { font-size: 0.78rem; color: #94a3b8; line-height: 1.5; }
+  .pod-ctnr.init { background: #0c1929; border: 1px solid #1e3a5f; }
+  .pod-ctnr.init h4 { color: #7dd3fc; }
+  .pod-ctnr.main { background: #022c22; border: 1px solid #065f46; }
+  .pod-ctnr.main h4 { color: #6ee7b7; }
+  .pod-ctnr.sidecar { background: #2e1065; border: 1px solid #4c1d95; }
+  .pod-ctnr.sidecar h4 { color: #c4b5fd; }
+  .pod-volume { margin-top: 16px; padding: 12px; background: rgba(0,0,0,0.3); border-radius: 8px; border: 1px dashed #475569; }
+  .pod-volume strong { color: #f59e0b; font-size: 0.82rem; }
+  .pod-volume p { font-size: 0.78rem; color: #94a3b8; }
+
+  /* Server cards */
+  .servers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .server { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
+  .server h4 { font-size: 0.9rem; margin-bottom: 6px; }
+  .server .lang { font-size: 0.72rem; padding: 2px 8px; border-radius: 4px; display: inline-block; margin-bottom: 8px; }
+  .server .py { background: #1a365d; color: #63b3ed; }
+  .server .go { background: #1a2e05; color: #9ae6b4; }
+  .server .cpp { background: #2a1a3e; color: #b794f4; }
+  .server p { font-size: 0.78rem; color: #94a3b8; line-height: 1.5; }
+  .server .path { font-size: 0.72rem; color: #64748b; margin-top: 6px; font-family: monospace; }
+
+  /* Protocols */
+  .protocols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .protocol { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
+  .protocol h3 { font-size: 1rem; margin-bottom: 4px; }
+  .protocol .version { font-size: 0.75rem; color: #64748b; margin-bottom: 12px; }
+  .protocol .endpoint { background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 10px; margin-bottom: 8px; font-family: monospace; font-size: 0.78rem; }
+  .protocol .endpoint .method { color: #6ee7b7; font-weight: 700; }
+  .protocol .endpoint .path { color: #fcd34d; }
+
+  .s-green h2 { color: #6ee7b7; border-color: #10b981; }
+  .s-blue h2 { color: #93c5fd; border-color: #3b82f6; }
+  .s-purple h2 { color: #c4b5fd; border-color: #8b5cf6; }
+  .s-orange h2 { color: #fdba74; border-color: #f97316; }
+</style>
+</head>
+<body>
+<h1>KServe Data Plane Flow</h1>
+<p class="subtitle">How requests flow through predictors, transformers, and explainers</p>
+
+<div class="container">
+
+  <!-- SECTION 1: Request Flow -->
+  <div class="section s-green">
+    <h2>Prediction Request Flow</h2>
+    <p style="color:#94a3b8;font-size:0.88rem;margin-bottom:16px;">Simple predictor — most common pattern</p>
+    <div class="request-flow">
+      <div class="rf-node rf-client"><strong>Client</strong><small>curl / SDK</small></div>
+      <div class="rf-arrow" style="color:#334155;">→</div>
+      <div class="rf-node rf-ingress"><strong>Ingress</strong><small>Gateway</small></div>
+      <div class="rf-arrow" style="color:#1d4ed8;">→</div>
+      <div class="rf-node rf-predict"><strong>Predictor</strong><small>Model Server</small></div>
+      <div class="rf-arrow" style="color:#059669;">→</div>
+      <div class="rf-node rf-client"><strong>Response</strong><small>Predictions</small></div>
+    </div>
+
+    <p style="color:#94a3b8;font-size:0.88rem;margin:24px 0 16px;">With transformer — pre/post processing</p>
+    <div class="request-flow">
+      <div class="rf-node rf-client"><strong>Client</strong><small>Raw input</small></div>
+      <div class="rf-arrow" style="color:#334155;">→</div>
+      <div class="rf-node rf-ingress"><strong>Ingress</strong><small>Gateway</small></div>
+      <div class="rf-arrow" style="color:#1d4ed8;">→</div>
+      <div class="rf-node rf-transform"><strong>Transformer</strong><small>preprocess()</small></div>
+      <div class="rf-arrow" style="color:#6d28d9;">→</div>
+      <div class="rf-node rf-predict"><strong>Predictor</strong><small>predict()</small></div>
+      <div class="rf-arrow" style="color:#059669;">→</div>
+      <div class="rf-node rf-transform"><strong>Transformer</strong><small>postprocess()</small></div>
+      <div class="rf-arrow" style="color:#6d28d9;">→</div>
+      <div class="rf-node rf-client"><strong>Response</strong><small>Processed</small></div>
+    </div>
+
+    <p style="color:#94a3b8;font-size:0.88rem;margin:24px 0 16px;">Explanation request</p>
+    <div class="request-flow">
+      <div class="rf-node rf-client"><strong>Client</strong><small>:explain</small></div>
+      <div class="rf-arrow" style="color:#334155;">→</div>
+      <div class="rf-node rf-ingress"><strong>Ingress</strong><small>Gateway</small></div>
+      <div class="rf-arrow" style="color:#1d4ed8;">→</div>
+      <div class="rf-node rf-explain"><strong>Explainer</strong><small>explain()</small></div>
+      <div class="rf-arrow" style="color:#b45309;">→</div>
+      <div class="rf-node rf-predict"><strong>Predictor</strong><small>predict() (N times)</small></div>
+      <div class="rf-arrow" style="color:#059669;">→</div>
+      <div class="rf-node rf-explain"><strong>Explainer</strong><small>Compute attribution</small></div>
+      <div class="rf-arrow" style="color:#b45309;">→</div>
+      <div class="rf-node rf-client"><strong>Response</strong><small>Explanations</small></div>
+    </div>
+  </div>
+
+  <!-- SECTION 2: Pod Anatomy -->
+  <div class="section s-blue">
+    <h2>Model Pod Anatomy</h2>
+    <div class="pod">
+      <div class="pod-title">Predictor Pod — what's inside</div>
+      <div class="pod-containers">
+        <div class="pod-ctnr init">
+          <h4>Init: storage-initializer</h4>
+          <p>Runs first, downloads model from storageUri (S3/GCS/Azure/HTTP) to shared volume. Exits when done.</p>
+        </div>
+        <div class="pod-ctnr main">
+          <h4>Main: kserve-container</h4>
+          <p>The model server (sklearn, xgboost, huggingface, etc.). Loads model from shared volume. Serves predictions on port 8080.</p>
+        </div>
+        <div class="pod-ctnr sidecar">
+          <h4>Sidecar: agent (optional)</h4>
+          <p>For multi-model serving or model updates. Watches for new models and syncs them to the shared volume.</p>
+        </div>
+      </div>
+      <div class="pod-volume">
+        <strong>Shared Volume: /mnt/models/</strong>
+        <p>EmptyDir or PVC that init container writes to and model server reads from. Contains model files (model.pkl, model.safetensors, etc.)</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 3: Inference Protocols -->
+  <div class="section s-purple">
+    <h2>Inference Protocols</h2>
+    <div class="protocols">
+      <div class="protocol">
+        <h3 style="color:#fcd34d;">V1 Protocol (KServe Legacy)</h3>
+        <div class="version">Simple JSON format, KServe-specific</div>
+        <div class="endpoint"><span class="method">POST</span> <span class="path">/v1/models/{name}:predict</span></div>
+        <div class="endpoint"><span class="method">POST</span> <span class="path">/v1/models/{name}:explain</span></div>
+        <div class="endpoint"><span class="method">GET</span> <span class="path">/v1/models/{name}</span></div>
+        <p style="font-size:0.78rem;color:#94a3b8;margin-top:8px;">Body: <code style="color:#fcd34d;">{"instances": [[1,2,3,4]]}</code></p>
+      </div>
+      <div class="protocol">
+        <h3 style="color:#6ee7b7;">V2 Protocol (Open Inference)</h3>
+        <div class="version">Standardized, works with Triton, TorchServe, etc.</div>
+        <div class="endpoint"><span class="method">POST</span> <span class="path">/v2/models/{name}/infer</span></div>
+        <div class="endpoint"><span class="method">GET</span> <span class="path">/v2/models/{name}/ready</span></div>
+        <div class="endpoint"><span class="method">GET</span> <span class="path">/v2/health/ready</span></div>
+        <p style="font-size:0.78rem;color:#94a3b8;margin-top:8px;">Body: <code style="color:#6ee7b7;">{"inputs": [{"name":"x","shape":[1,4],"datatype":"FP32","data":[...]}]}</code></p>
+      </div>
+      <div class="protocol">
+        <h3 style="color:#c4b5fd;">OpenAI Protocol (LLMs)</h3>
+        <div class="version">Compatible with OpenAI API, for chat/completions</div>
+        <div class="endpoint"><span class="method">POST</span> <span class="path">/openai/v1/chat/completions</span></div>
+        <div class="endpoint"><span class="method">POST</span> <span class="path">/openai/v1/completions</span></div>
+        <div class="endpoint"><span class="method">GET</span> <span class="path">/openai/v1/models</span></div>
+        <p style="font-size:0.78rem;color:#94a3b8;margin-top:8px;">Body: <code style="color:#c4b5fd;">{"model":"llama","messages":[{"role":"user","content":"Hi"}]}</code></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 4: Built-in Servers -->
+  <div class="section s-orange">
+    <h2>Built-in Model Servers</h2>
+    <div class="servers">
+      <div class="server">
+        <h4 style="color:#f87171;">HuggingFace / vLLM</h4>
+        <span class="lang py">Python</span>
+        <p>Transformers models + vLLM for high-perf LLM serving. OpenAI-compatible API.</p>
+        <div class="path">python/huggingfaceserver/</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#60a5fa;">SKLearn</h4>
+        <span class="lang py">Python</span>
+        <p>scikit-learn models (pickle/joblib). Classification, regression, clustering.</p>
+        <div class="path">python/sklearnserver/</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#34d399;">XGBoost</h4>
+        <span class="lang py">Python</span>
+        <p>XGBoost gradient boosted trees. High-performance tabular data.</p>
+        <div class="path">python/xgbserver/</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#a78bfa;">LightGBM</h4>
+        <span class="lang py">Python</span>
+        <p>LightGBM gradient boosted trees. Fast training, efficient memory.</p>
+        <div class="path">python/lgbserver/</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#fbbf24;">TensorFlow Serving</h4>
+        <span class="lang cpp">C++</span>
+        <p>Google's TF Serving for SavedModel format. High-performance, production-grade.</p>
+        <div class="path">ClusterServingRuntime</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#fb923c;">Triton Inference Server</h4>
+        <span class="lang cpp">C++</span>
+        <p>NVIDIA's multi-framework server. TF, PyTorch, ONNX, TensorRT, Python backends.</p>
+        <div class="path">ClusterServingRuntime</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#38bdf8;">PMML</h4>
+        <span class="lang py">Python</span>
+        <p>PMML model format via PyPMML. Enterprise ML model exchange standard.</p>
+        <div class="path">python/pmmlserver/</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#e879f9;">PaddlePaddle</h4>
+        <span class="lang py">Python</span>
+        <p>Baidu's deep learning framework. Computer vision, NLP models.</p>
+        <div class="path">python/paddleserver/</div>
+      </div>
+      <div class="server">
+        <h4 style="color:#94a3b8;">Custom Container</h4>
+        <span class="lang py">Any</span>
+        <p>Bring your own container. Implement /predict endpoint. Full control.</p>
+        <div class="path">python/custom_model/</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

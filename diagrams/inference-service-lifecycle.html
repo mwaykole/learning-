@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InferenceService Lifecycle</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 10px; color: #14b8a6; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 40px; font-size: 0.95rem; }
+  .timeline { max-width: 800px; margin: 0 auto; position: relative; padding-left: 40px; }
+  .timeline::before { content: ""; position: absolute; left: 16px; top: 0; bottom: 0; width: 3px; background: linear-gradient(to bottom, #8b5cf6, #0891b2, #059669, #d97706, #14b8a6); border-radius: 2px; }
+  .phase { margin-bottom: 32px; position: relative; }
+  .phase::before { content: ""; position: absolute; left: -28px; top: 8px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid; }
+  .phase .title { font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+  .phase .content { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
+  .phase .content p { font-size: 0.85rem; color: #cbd5e1; line-height: 1.6; }
+  .phase .content code { background: #0f172a; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; }
+  .phase .content .yaml-block { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 12px; margin-top: 10px; font-family: monospace; font-size: 0.78rem; line-height: 1.7; overflow-x: auto; }
+  .phase .duration { font-size: 0.75rem; color: #64748b; margin-bottom: 4px; }
+  .what-happens { margin-top: 10px; }
+  .what-happens li { font-size: 0.82rem; color: #94a3b8; padding: 3px 0; list-style: none; }
+  .what-happens li::before { content: "→ "; color: #38bdf8; }
+
+  .p1::before { border-color: #8b5cf6; background: #8b5cf6; }
+  .p1 .title { color: #c4b5fd; }
+  .p2::before { border-color: #a78bfa; background: #a78bfa; }
+  .p2 .title { color: #c4b5fd; }
+  .p3::before { border-color: #0891b2; background: #0891b2; }
+  .p3 .title { color: #67e8f9; }
+  .p4::before { border-color: #059669; background: #059669; }
+  .p4 .title { color: #6ee7b7; }
+  .p5::before { border-color: #d97706; background: #d97706; }
+  .p5 .title { color: #fcd34d; }
+  .p6::before { border-color: #dc2626; background: #dc2626; }
+  .p6 .title { color: #fca5a5; }
+  .p7::before { border-color: #14b8a6; background: #14b8a6; }
+  .p7 .title { color: #5eead4; }
+  .p8::before { border-color: #3b82f6; background: #3b82f6; }
+  .p8 .title { color: #93c5fd; }
+
+  .status-box { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; margin: 2px; }
+  .status-false { background: #7f1d1d; color: #fca5a5; }
+  .status-true { background: #065f46; color: #6ee7b7; }
+  .status-unknown { background: #78350f; color: #fcd34d; }
+</style>
+</head>
+<body>
+<h1>InferenceService Lifecycle</h1>
+<p class="subtitle">From YAML to serving predictions — every phase explained</p>
+
+<div class="timeline">
+
+  <div class="phase p1">
+    <div class="duration">T+0s · User action</div>
+    <div class="title">1. User Submits InferenceService</div>
+    <div class="content">
+      <p>User runs <code>kubectl apply -f isvc.yaml</code></p>
+      <div class="yaml-block">
+apiVersion: serving.kserve.io/v1beta1<br>
+kind: InferenceService<br>
+metadata:<br>
+&nbsp;&nbsp;name: sklearn-iris<br>
+spec:<br>
+&nbsp;&nbsp;predictor:<br>
+&nbsp;&nbsp;&nbsp;&nbsp;model:<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;modelFormat:<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;name: sklearn<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;storageUri: gs://my-bucket/sklearn/iris
+      </div>
+      <div class="what-happens">
+        <li>kubectl serializes YAML to JSON</li>
+        <li>Sends POST request to K8s API server</li>
+        <li>API server authenticates and authorizes the request</li>
+      </div>
+    </div>
+  </div>
+
+  <div class="phase p2">
+    <div class="duration">T+0.1s · Webhook</div>
+    <div class="title">2. Defaulting & Validation</div>
+    <div class="content">
+      <p>API server calls KServe's webhooks before storing the object.</p>
+      <div class="what-happens">
+        <li><strong>Mutating webhook</strong>: Sets default runtime (kserve-sklearnserver), default resources (1 CPU, 2Gi RAM), default protocol (v2)</li>
+        <li><strong>Validating webhook</strong>: Checks predictor exists, storageUri is valid, resources are sane</li>
+        <li>If validation fails, kubectl shows error and object is NOT stored</li>
+      </div>
+      <p style="margin-top:10px;">Status: <span class="status-box status-unknown">Not yet created</span></p>
+    </div>
+  </div>
+
+  <div class="phase p3">
+    <div class="duration">T+0.2s · K8s internal</div>
+    <div class="title">3. Stored in etcd</div>
+    <div class="content">
+      <p>The defaulted + validated InferenceService is persisted to etcd. The controller's watch gets a CREATE event.</p>
+      <p style="margin-top:8px;">Status: <span class="status-box status-false">Ready: Unknown</span> <span class="status-box status-false">PredictorReady: Unknown</span></p>
+    </div>
+  </div>
+
+  <div class="phase p4">
+    <div class="duration">T+0.5s · Controller</div>
+    <div class="title">4. Controller Reconciles</div>
+    <div class="content">
+      <p>The InferenceService controller runs its reconciliation chain.</p>
+      <div class="what-happens">
+        <li>Resolves ServingRuntime → gets container image + args</li>
+        <li>Creates ModelConfig ConfigMap</li>
+        <li>Creates Deployment (raw mode) or Knative Service (serverless)</li>
+        <li>Creates Kubernetes Service</li>
+        <li>Creates Ingress (VirtualService / HTTPRoute / Ingress)</li>
+        <li>Creates HPA or KEDA autoscaler</li>
+      </div>
+      <p style="margin-top:8px;">Status: <span class="status-box status-false">Ready: False</span> <span class="status-box status-false">PredictorReady: False</span></p>
+    </div>
+  </div>
+
+  <div class="phase p5">
+    <div class="duration">T+1s · Pod startup</div>
+    <div class="title">5. Pod Created — Init Container Runs</div>
+    <div class="content">
+      <p>Kubernetes scheduler places the pod on a node. The Pod Mutator webhook injects containers.</p>
+      <div class="what-happens">
+        <li>Pod mutator injects storage-initializer init container</li>
+        <li>Pod mutator injects cloud credentials (S3/GCS/Azure env vars)</li>
+        <li>Init container starts → downloads model from <code>gs://my-bucket/sklearn/iris</code></li>
+        <li>Model files written to <code>/mnt/models/</code> shared volume</li>
+        <li>Init container exits successfully</li>
+      </div>
+      <p style="margin-top:8px;">Pod: <span class="status-box status-unknown">Init:0/1</span> → <span class="status-box status-true">Init:Complete</span></p>
+    </div>
+  </div>
+
+  <div class="phase p6">
+    <div class="duration">T+5-30s · Model loading</div>
+    <div class="title">6. Model Server Starts & Loads Model</div>
+    <div class="content">
+      <p>The main model server container starts and loads the model into memory.</p>
+      <div class="what-happens">
+        <li>kserve-sklearnserver starts (Python FastAPI + Uvicorn)</li>
+        <li>Reads model from <code>/mnt/models/model.pkl</code></li>
+        <li>Loads into memory with joblib/pickle</li>
+        <li>Registers V2 protocol endpoints</li>
+        <li>Readiness probe (<code>/v2/health/ready</code>) passes</li>
+        <li>Pod marked Ready by kubelet</li>
+      </div>
+      <p style="margin-top:8px;">Pod: <span class="status-box status-unknown">Running (not ready)</span> → <span class="status-box status-true">Running (ready)</span></p>
+    </div>
+  </div>
+
+  <div class="phase p7">
+    <div class="duration">T+30-60s · Ready</div>
+    <div class="title">7. InferenceService Ready</div>
+    <div class="content">
+      <p>Controller sees all child resources are healthy. Updates status.</p>
+      <div class="what-happens">
+        <li>Deployment has readyReplicas ≥ 1</li>
+        <li>Service endpoints are populated</li>
+        <li>Ingress/VirtualService/HTTPRoute is configured</li>
+        <li>URL is assigned</li>
+      </div>
+      <p style="margin-top:8px;">
+        <span class="status-box status-true">Ready: True</span>
+        <span class="status-box status-true">PredictorReady: True</span>
+        <span class="status-box status-true">IngressReady: True</span>
+      </p>
+      <div class="yaml-block" style="margin-top:12px;">
+status:<br>
+&nbsp;&nbsp;url: http://sklearn-iris.default.example.com<br>
+&nbsp;&nbsp;conditions:<br>
+&nbsp;&nbsp;&nbsp;&nbsp;- type: Ready<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;status: "True"
+      </div>
+    </div>
+  </div>
+
+  <div class="phase p8">
+    <div class="duration">T+60s+ · Serving</div>
+    <div class="title">8. Serving Predictions</div>
+    <div class="content">
+      <p>Clients can now send inference requests.</p>
+      <div class="yaml-block">
+curl -X POST http://sklearn-iris.default.example.com/v2/models/sklearn-iris/infer \<br>
+&nbsp;&nbsp;-H "Content-Type: application/json" \<br>
+&nbsp;&nbsp;-d '{"inputs":[{"name":"input","shape":[1,4],"datatype":"FP32","data":[5.1,3.5,1.4,0.2]}]}'<br>
+<br>
+# Response:<br>
+# {"model_name":"sklearn-iris","outputs":[{"name":"output","shape":[1],"datatype":"INT64","data":[0]}]}
+      </div>
+      <div class="what-happens">
+        <li>Request hits Ingress Gateway</li>
+        <li>Routed to model server pod via K8s Service</li>
+        <li>Model server runs inference</li>
+        <li>Autoscaler adjusts replicas based on load</li>
+        <li>Scale-to-zero if idle (Knative mode only)</li>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

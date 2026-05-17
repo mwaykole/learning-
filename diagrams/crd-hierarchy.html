@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KServe CRD Hierarchy</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 10px; color: #ec4899; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 40px; font-size: 0.95rem; }
+  .diagram { max-width: 1100px; margin: 0 auto; }
+  .group { margin-bottom: 32px; }
+  .group-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .group-badge { padding: 4px 12px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+  .group-title { font-size: 1rem; color: #94a3b8; }
+  .crds { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .crd { border-radius: 12px; padding: 20px; position: relative; }
+  .crd h3 { font-size: 1rem; margin-bottom: 4px; }
+  .crd .kind { font-size: 0.8rem; color: #94a3b8; margin-bottom: 10px; font-family: monospace; }
+  .crd .desc { font-size: 0.84rem; color: #cbd5e1; margin-bottom: 12px; line-height: 1.5; }
+  .crd .fields { background: rgba(0,0,0,0.3); border-radius: 8px; padding: 12px; }
+  .crd .fields h4 { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .crd .fields code { display: block; font-size: 0.78rem; color: #e2e8f0; line-height: 1.7; }
+  .crd .fields .type { color: #38bdf8; }
+  .crd .fields .opt { color: #64748b; }
+  .crd .scope { position: absolute; top: 12px; right: 12px; font-size: 0.7rem; padding: 2px 8px; border-radius: 4px; background: rgba(0,0,0,0.4); color: #94a3b8; }
+  .creates { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); }
+  .creates h4 { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 6px; }
+  .creates .res { display: flex; flex-wrap: wrap; gap: 6px; }
+  .creates .tag { font-size: 0.72rem; padding: 3px 8px; border-radius: 4px; background: rgba(16,185,129,0.15); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+
+  .g-core .group-badge { background: #7c3aed; color: white; }
+  .g-core .crd { background: #1e1b4b; border: 1px solid #4c1d95; }
+  .g-core .crd h3 { color: #c4b5fd; }
+
+  .g-runtime .group-badge { background: #0891b2; color: white; }
+  .g-runtime .crd { background: #083344; border: 1px solid #155e75; }
+  .g-runtime .crd h3 { color: #67e8f9; }
+
+  .g-advanced .group-badge { background: #059669; color: white; }
+  .g-advanced .crd { background: #022c22; border: 1px solid #065f46; }
+  .g-advanced .crd h3 { color: #6ee7b7; }
+
+  .g-genai .group-badge { background: #dc2626; color: white; }
+  .g-genai .crd { background: #1c0606; border: 1px solid #7f1d1d; }
+  .g-genai .crd h3 { color: #fca5a5; }
+
+  .g-cache .group-badge { background: #d97706; color: white; }
+  .g-cache .crd { background: #1c1006; border: 1px solid #78350f; }
+  .g-cache .crd h3 { color: #fcd34d; }
+
+  .rel-section { margin-top: 40px; padding: 24px; background: #1e293b; border-radius: 12px; }
+  .rel-section h2 { font-size: 1.1rem; color: #38bdf8; margin-bottom: 16px; }
+  .rel-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .rel-box { padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; }
+  .rel-arrow { color: #64748b; font-size: 0.9rem; }
+  .rb-purple { background: #2e1065; color: #c4b5fd; border: 1px solid #4c1d95; }
+  .rb-cyan { background: #083344; color: #67e8f9; border: 1px solid #155e75; }
+  .rb-green { background: #022c22; color: #6ee7b7; border: 1px solid #065f46; }
+  .rb-red { background: #1c0606; color: #fca5a5; border: 1px solid #7f1d1d; }
+  .rb-orange { background: #1c1006; color: #fcd34d; border: 1px solid #78350f; }
+  .rb-gray { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+</style>
+</head>
+<body>
+<h1>KServe CRD Hierarchy</h1>
+<p class="subtitle">All Custom Resource Definitions, their fields, and what Kubernetes resources they create</p>
+
+<div class="diagram">
+
+  <!-- CORE -->
+  <div class="group g-core">
+    <div class="group-header">
+      <span class="group-badge">v1beta1</span>
+      <span class="group-title">Core — The primary inference abstraction</span>
+    </div>
+    <div class="crds">
+      <div class="crd">
+        <span class="scope">Namespaced</span>
+        <h3>InferenceService</h3>
+        <div class="kind">serving.kserve.io/v1beta1 &nbsp;·&nbsp; shortName: isvc</div>
+        <div class="desc">The main CRD. Deploys a model for serving with optional transformer and explainer.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            predictor: <span class="type">PredictorSpec</span> <span class="opt">(required)</span><br>
+            transformer: <span class="type">TransformerSpec</span> <span class="opt">(optional)</span><br>
+            explainer: <span class="type">ExplainerSpec</span> <span class="opt">(optional)</span>
+          </code>
+        </div>
+        <div class="creates">
+          <h4>Creates</h4>
+          <div class="res">
+            <span class="tag">Deployment</span>
+            <span class="tag">KnativeService</span>
+            <span class="tag">Service</span>
+            <span class="tag">VirtualService</span>
+            <span class="tag">HTTPRoute</span>
+            <span class="tag">HPA</span>
+            <span class="tag">KEDA ScaledObject</span>
+            <span class="tag">ConfigMap</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RUNTIME -->
+  <div class="group g-runtime">
+    <div class="group-header">
+      <span class="group-badge">v1alpha1</span>
+      <span class="group-title">Runtime — Maps model frameworks to container images</span>
+    </div>
+    <div class="crds">
+      <div class="crd">
+        <span class="scope">Namespaced</span>
+        <h3>ServingRuntime</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">Defines how a model framework runs. Available in one namespace.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            supportedModelFormats: <span class="type">[]{name, version, autoSelect}</span><br>
+            containers: <span class="type">[]Container</span><br>
+            protocolVersions: <span class="type">[]string</span>
+          </code>
+        </div>
+      </div>
+      <div class="crd">
+        <span class="scope">Cluster</span>
+        <h3>ClusterServingRuntime</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">Same as ServingRuntime but available cluster-wide.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            <span class="opt">(same as ServingRuntime)</span>
+          </code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADVANCED -->
+  <div class="group g-advanced">
+    <div class="group-header">
+      <span class="group-badge">v1alpha1</span>
+      <span class="group-title">Advanced — Graphs, multi-model, storage</span>
+    </div>
+    <div class="crds">
+      <div class="crd">
+        <span class="scope">Namespaced</span>
+        <h3>InferenceGraph</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">DAG of inference steps for ensembles, pipelines, and A/B testing.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            nodes: <span class="type">map[string]InferenceRouter</span><br>
+            &nbsp; routerType: <span class="type">Sequence|Switch|Splitter|Ensemble</span><br>
+            &nbsp; steps: <span class="type">[]InferenceStep</span>
+          </code>
+        </div>
+        <div class="creates">
+          <h4>Creates</h4>
+          <div class="res"><span class="tag">Router Deployment</span><span class="tag">Service</span></div>
+        </div>
+      </div>
+      <div class="crd">
+        <span class="scope">Namespaced</span>
+        <h3>TrainedModel</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">Attaches a model to an existing InferenceService for multi-model serving.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            inferenceService: <span class="type">string</span><br>
+            model: <span class="type">{framework, storageUri, memory}</span>
+          </code>
+        </div>
+      </div>
+      <div class="crd">
+        <span class="scope">Cluster</span>
+        <h3>ClusterStorageContainer</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">Defines the storage initializer container for each storage protocol.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            container: <span class="type">Container</span><br>
+            supportedUriFormats: <span class="type">[]UriFormat</span>
+          </code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GENAI -->
+  <div class="group g-genai">
+    <div class="group-header">
+      <span class="group-badge">v1alpha2</span>
+      <span class="group-title">GenAI — LLM-specific serving</span>
+    </div>
+    <div class="crds">
+      <div class="crd">
+        <span class="scope">Namespaced</span>
+        <h3>LLMInferenceService</h3>
+        <div class="kind">serving.kserve.io/v1alpha2</div>
+        <div class="desc">Specialized CRD for LLM workloads with pool-based GPU serving.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            modelId: <span class="type">string</span><br>
+            backendRuntime: <span class="type">{name}</span><br>
+            poolSpec: <span class="type">{minReplicas, maxReplicas, resources}</span>
+          </code>
+        </div>
+        <div class="creates">
+          <h4>Creates</h4>
+          <div class="res"><span class="tag">GPU Pod Pool</span><span class="tag">Service</span><span class="tag">Router</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CACHING -->
+  <div class="group g-cache">
+    <div class="group-header">
+      <span class="group-badge">v1alpha1</span>
+      <span class="group-title">Caching — Pre-download models to nodes</span>
+    </div>
+    <div class="crds">
+      <div class="crd">
+        <span class="scope">Cluster</span>
+        <h3>LocalModelCache</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">Pre-caches a model on cluster nodes for fast startup.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            modelId: <span class="type">string</span><br>
+            sourceModelUri: <span class="type">string</span><br>
+            nodeGroup: <span class="type">string</span>
+          </code>
+        </div>
+        <div class="creates">
+          <h4>Creates</h4>
+          <div class="res"><span class="tag">DaemonSet</span><span class="tag">PersistentVolume</span></div>
+        </div>
+      </div>
+      <div class="crd">
+        <span class="scope">Cluster</span>
+        <h3>LocalModelNodeGroup</h3>
+        <div class="kind">serving.kserve.io/v1alpha1</div>
+        <div class="desc">Defines which nodes participate in model caching.</div>
+        <div class="fields">
+          <h4>Spec</h4>
+          <code>
+            nodeSelector: <span class="type">map[string]string</span><br>
+            persistentVolumeSpec: <span class="type">PVSpec</span>
+          </code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RELATIONSHIPS -->
+  <div class="rel-section">
+    <h2>CRD Relationships</h2>
+
+    <div class="rel-row">
+      <span class="rel-box rb-purple">InferenceService</span>
+      <span class="rel-arrow">← uses runtime from →</span>
+      <span class="rel-box rb-cyan">ServingRuntime / ClusterServingRuntime</span>
+    </div>
+
+    <div class="rel-row">
+      <span class="rel-box rb-green">TrainedModel</span>
+      <span class="rel-arrow">← attaches model to →</span>
+      <span class="rel-box rb-purple">InferenceService</span>
+    </div>
+
+    <div class="rel-row">
+      <span class="rel-box rb-green">InferenceGraph</span>
+      <span class="rel-arrow">← routes requests to →</span>
+      <span class="rel-box rb-purple">InferenceService(s)</span>
+    </div>
+
+    <div class="rel-row">
+      <span class="rel-box rb-orange">LocalModelCache</span>
+      <span class="rel-arrow">← targets nodes in →</span>
+      <span class="rel-box rb-orange">LocalModelNodeGroup</span>
+    </div>
+
+    <div class="rel-row">
+      <span class="rel-box rb-red">LLMInferenceService</span>
+      <span class="rel-arrow">← specialized version of →</span>
+      <span class="rel-box rb-purple">InferenceService</span>
+    </div>
+
+    <div class="rel-row">
+      <span class="rel-box rb-purple">InferenceService</span>
+      <span class="rel-arrow">← uses storage init from →</span>
+      <span class="rel-box rb-green">ClusterStorageContainer</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

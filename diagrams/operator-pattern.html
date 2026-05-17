@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kubernetes Operator Pattern — Reconciliation Loop</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px 20px; }
+  h1 { text-align: center; font-size: 2rem; margin-bottom: 8px; color: #a78bfa; }
+  .subtitle { text-align: center; color: #94a3b8; margin-bottom: 48px; font-size: 0.95rem; }
+  .container { max-width: 1100px; margin: 0 auto; }
+
+  /* ───── Section 1: Reconciliation Loop ───── */
+  .loop-section { margin-bottom: 60px; }
+  .loop-section h2 { text-align: center; font-size: 1.3rem; color: #38bdf8; margin-bottom: 24px; }
+  .loop {
+    display: flex; align-items: center; justify-content: center;
+    gap: 0; flex-wrap: wrap; position: relative;
+    padding: 40px 20px;
+    border: 2px solid #334155; border-radius: 20px;
+    background: radial-gradient(ellipse at center, #1e293b 0%, #0f172a 70%);
+  }
+  .loop-node {
+    width: 170px; height: 170px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; position: relative; z-index: 2;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .loop-node:hover { transform: scale(1.08); }
+  .loop-node strong { font-size: 0.95rem; margin-bottom: 4px; }
+  .loop-node small { font-size: 0.72rem; color: rgba(255,255,255,0.7); line-height: 1.3; }
+  .loop-arrow {
+    font-size: 2rem; font-weight: 300; z-index: 2;
+    margin: 0 8px; flex-shrink: 0;
+  }
+
+  .n-watch { background: linear-gradient(135deg, #1e40af, #3b82f6); border: 3px solid #60a5fa; box-shadow: 0 0 30px rgba(59,130,246,0.3); }
+  .n-watch strong { color: #dbeafe; }
+  .n-queue { background: linear-gradient(135deg, #6d28d9, #8b5cf6); border: 3px solid #a78bfa; box-shadow: 0 0 30px rgba(139,92,246,0.3); }
+  .n-queue strong { color: #ede9fe; }
+  .n-reconcile { background: linear-gradient(135deg, #047857, #10b981); border: 3px solid #34d399; box-shadow: 0 0 30px rgba(16,185,129,0.3); }
+  .n-reconcile strong { color: #d1fae5; }
+  .n-compare { background: linear-gradient(135deg, #b45309, #f59e0b); border: 3px solid #fbbf24; box-shadow: 0 0 30px rgba(245,158,11,0.3); }
+  .n-compare strong { color: #fef3c7; }
+  .n-update { background: linear-gradient(135deg, #b91c1c, #ef4444); border: 3px solid #f87171; box-shadow: 0 0 30px rgba(239,68,68,0.3); }
+  .n-update strong { color: #fee2e2; }
+
+  .a-blue { color: #60a5fa; }
+  .a-purple { color: #a78bfa; }
+  .a-green { color: #34d399; }
+  .a-yellow { color: #fbbf24; }
+  .a-red { color: #f87171; }
+
+  .loop-feedback {
+    position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
+    background: #0f172a; border: 2px solid #f87171; border-radius: 10px;
+    padding: 6px 20px; font-size: 0.78rem; color: #fca5a5; white-space: nowrap;
+  }
+  .loop-feedback::before {
+    content: "↺"; margin-right: 6px; font-size: 1rem;
+  }
+
+  .key-principle {
+    text-align: center; margin-top: 36px; padding: 16px 24px;
+    background: linear-gradient(90deg, rgba(16,185,129,0.1), rgba(59,130,246,0.1));
+    border: 1px solid #334155; border-radius: 10px;
+  }
+  .key-principle strong { color: #6ee7b7; font-size: 1rem; }
+  .key-principle p { color: #94a3b8; font-size: 0.88rem; margin-top: 4px; }
+
+  /* ───── Section 2: Kubebuilder Stack ───── */
+  .stack-section { margin-bottom: 60px; }
+  .stack-section h2 { text-align: center; font-size: 1.3rem; color: #c4b5fd; margin-bottom: 24px; }
+  .stack {
+    display: flex; flex-direction: column; align-items: center; gap: 0;
+    max-width: 700px; margin: 0 auto;
+  }
+  .stack-layer {
+    width: 100%; padding: 20px 28px; text-align: center;
+    position: relative; border-left: 4px solid;
+    border-right: 4px solid;
+  }
+  .stack-layer:first-child { border-top: 4px solid; border-radius: 14px 14px 0 0; }
+  .stack-layer:last-child { border-bottom: 4px solid; border-radius: 0 0 14px 14px; }
+  .stack-layer h3 { font-size: 1rem; margin-bottom: 6px; }
+  .stack-layer p { font-size: 0.82rem; color: #cbd5e1; line-height: 1.5; }
+  .stack-layer .tag {
+    display: inline-block; padding: 2px 10px; border-radius: 4px;
+    font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; margin-bottom: 8px;
+  }
+  .stack-arrow {
+    font-size: 1.2rem; color: #475569; padding: 2px 0;
+  }
+
+  .sl-yours {
+    background: linear-gradient(90deg, #022c22, #064e3b);
+    border-color: #059669;
+  }
+  .sl-yours h3 { color: #6ee7b7; }
+  .sl-yours .tag { background: #059669; color: white; }
+
+  .sl-cr {
+    background: linear-gradient(90deg, #1e1b4b, #2e1065);
+    border-color: #7c3aed;
+  }
+  .sl-cr h3 { color: #c4b5fd; }
+  .sl-cr .tag { background: #7c3aed; color: white; }
+
+  .sl-client {
+    background: linear-gradient(90deg, #172554, #1e3a5f);
+    border-color: #2563eb;
+  }
+  .sl-client h3 { color: #93c5fd; }
+  .sl-client .tag { background: #2563eb; color: white; }
+
+  .sl-api {
+    background: linear-gradient(90deg, #1c1006, #451a03);
+    border-color: #d97706;
+  }
+  .sl-api h3 { color: #fcd34d; }
+  .sl-api .tag { background: #d97706; color: white; }
+
+  /* ───── Section 3: Webhook Flow ───── */
+  .webhook-section { margin-bottom: 60px; }
+  .webhook-section h2 { text-align: center; font-size: 1.3rem; color: #f59e0b; margin-bottom: 24px; }
+  .webhook-flow {
+    display: flex; flex-direction: column; align-items: center; gap: 0;
+    max-width: 600px; margin: 0 auto;
+  }
+  .wh-step {
+    width: 100%; display: flex; align-items: center; gap: 16px;
+    padding: 16px 20px; border-radius: 12px; margin-bottom: 4px;
+  }
+  .wh-num {
+    width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 1rem;
+  }
+  .wh-content { flex: 1; }
+  .wh-content strong { font-size: 0.9rem; display: block; margin-bottom: 2px; }
+  .wh-content p { font-size: 0.78rem; color: #94a3b8; }
+  .wh-arrow { text-align: center; font-size: 1.2rem; padding: 2px 0; }
+
+  .wh-1 { background: #172554; border: 1px solid #1e40af; }
+  .wh-1 .wh-num { background: #2563eb; color: white; }
+  .wh-1 strong { color: #93c5fd; }
+
+  .wh-2 { background: #2e1065; border: 1px solid #4c1d95; }
+  .wh-2 .wh-num { background: #7c3aed; color: white; }
+  .wh-2 strong { color: #c4b5fd; }
+
+  .wh-3 { background: #1c0606; border: 1px solid #7f1d1d; }
+  .wh-3 .wh-num { background: #dc2626; color: white; }
+  .wh-3 strong { color: #fca5a5; }
+
+  .wh-4 { background: #1c1006; border: 1px solid #78350f; }
+  .wh-4 .wh-num { background: #d97706; color: white; }
+  .wh-4 strong { color: #fcd34d; }
+
+  .wh-5 { background: #022c22; border: 1px solid #065f46; }
+  .wh-5 .wh-num { background: #059669; color: white; }
+  .wh-5 strong { color: #6ee7b7; }
+
+  /* ───── Section 4: Manager ───── */
+  .manager-section { margin-bottom: 40px; }
+  .manager-section h2 { text-align: center; font-size: 1.3rem; color: #ec4899; margin-bottom: 24px; }
+  .manager-box {
+    max-width: 800px; margin: 0 auto;
+    background: linear-gradient(135deg, #1e1b4b, #0f172a);
+    border: 2px solid #6d28d9; border-radius: 16px; padding: 28px;
+    position: relative; overflow: hidden;
+  }
+  .manager-box::before {
+    content: "kserve-controller-manager"; position: absolute; top: 0; left: 0; right: 0;
+    background: #6d28d9; color: white; text-align: center;
+    padding: 6px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em;
+  }
+  .manager-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 30px; }
+  .mgr-card { border-radius: 10px; padding: 14px; }
+  .mgr-card h4 { font-size: 0.85rem; margin-bottom: 8px; }
+  .mgr-card li { font-size: 0.78rem; color: #cbd5e1; padding: 2px 0; list-style: none; }
+  .mgr-card li::before { content: "▸ "; }
+  .mgr-ctrl { background: rgba(16,185,129,0.1); border: 1px solid #065f46; }
+  .mgr-ctrl h4 { color: #6ee7b7; }
+  .mgr-ctrl li::before { color: #34d399; }
+  .mgr-hook { background: rgba(245,158,11,0.1); border: 1px solid #78350f; }
+  .mgr-hook h4 { color: #fcd34d; }
+  .mgr-hook li::before { color: #f59e0b; }
+  .mgr-infra { background: rgba(59,130,246,0.1); border: 1px solid #1e3a5f; }
+  .mgr-infra h4 { color: #93c5fd; }
+  .mgr-infra li::before { color: #60a5fa; }
+  .mgr-start { background: rgba(236,72,153,0.1); border: 1px solid #831843; }
+  .mgr-start h4 { color: #f9a8d4; }
+  .mgr-start li::before { color: #ec4899; }
+</style>
+</head>
+<body>
+<h1>Kubernetes Operator Pattern</h1>
+<p class="subtitle">How KServe's controllers watch, reconcile, and converge state</p>
+
+<div class="container">
+
+  <!-- ───── RECONCILIATION LOOP ───── -->
+  <div class="loop-section">
+    <h2>The Reconciliation Loop</h2>
+    <div class="loop">
+      <div class="loop-node n-watch">
+        <strong>Watch</strong>
+        <small>K8s API Server<br>detects changes to<br>InferenceService</small>
+      </div>
+      <span class="loop-arrow a-blue">→</span>
+      <div class="loop-node n-queue">
+        <strong>Event Queue</strong>
+        <small>CREATE / UPDATE /<br>DELETE event<br>enqueued</small>
+      </div>
+      <span class="loop-arrow a-purple">→</span>
+      <div class="loop-node n-reconcile">
+        <strong>Reconcile()</strong>
+        <small>Controller function<br>runs for the<br>changed object</small>
+      </div>
+      <span class="loop-arrow a-green">→</span>
+      <div class="loop-node n-compare">
+        <strong>Compare</strong>
+        <small>Desired state<br>vs<br>Actual state</small>
+      </div>
+      <span class="loop-arrow a-yellow">→</span>
+      <div class="loop-node n-update">
+        <strong>Update K8s</strong>
+        <small>Create / Update /<br>Delete resources<br>to match desired</small>
+      </div>
+      <div class="loop-feedback">Update triggers another Watch event — the loop continues</div>
+    </div>
+
+    <div class="key-principle">
+      <strong>KEY PRINCIPLE: Reconciliation is IDEMPOTENT</strong>
+      <p>Running Reconcile() 100 times produces the exact same result as running it once. The controller always converges toward the desired state, no matter the starting point.</p>
+    </div>
+  </div>
+
+  <!-- ───── KUBEBUILDER STACK ───── -->
+  <div class="stack-section">
+    <h2>Kubebuilder / controller-runtime Stack</h2>
+    <div class="stack">
+      <div class="stack-layer sl-yours">
+        <span class="tag">Your Code</span>
+        <h3>KServe Controllers + Webhooks</h3>
+        <p>CRD type definitions (Go structs) · Reconcile() logic · Webhook handlers (defaulting + validation)</p>
+      </div>
+      <div class="stack-arrow">▼</div>
+      <div class="stack-layer sl-cr">
+        <span class="tag">Framework</span>
+        <h3>controller-runtime</h3>
+        <p>Manager (runs controllers, webhooks, caches) · Client (CRUD on K8s objects) · Cache (in-memory watch) · Reconciler interface · Webhook server</p>
+      </div>
+      <div class="stack-arrow">▼</div>
+      <div class="stack-layer sl-client">
+        <span class="tag">Library</span>
+        <h3>client-go / api-machinery</h3>
+        <p>REST client to K8s API · Informers (watch + cache) · Work queues · Object serialization</p>
+      </div>
+      <div class="stack-arrow">▼</div>
+      <div class="stack-layer sl-api">
+        <span class="tag">Platform</span>
+        <h3>Kubernetes API Server</h3>
+        <p>etcd storage · Authentication · Authorization · Admission webhooks · Watch API</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───── WEBHOOK FLOW ───── -->
+  <div class="webhook-section">
+    <h2>Admission Webhook Flow</h2>
+    <div class="webhook-flow">
+      <div class="wh-step wh-1">
+        <div class="wh-num">1</div>
+        <div class="wh-content">
+          <strong>kubectl apply</strong>
+          <p>User submits InferenceService YAML → API server receives the request</p>
+        </div>
+      </div>
+      <div class="wh-arrow" style="color:#1e40af;">▼</div>
+      <div class="wh-step wh-1">
+        <div class="wh-num">2</div>
+        <div class="wh-content">
+          <strong>Authentication + Authorization</strong>
+          <p>API server verifies identity and permissions (RBAC)</p>
+        </div>
+      </div>
+      <div class="wh-arrow" style="color:#4c1d95;">▼</div>
+      <div class="wh-step wh-2">
+        <div class="wh-num">3</div>
+        <div class="wh-content">
+          <strong>Mutating Webhook (Defaulting)</strong>
+          <p>Sets default runtime, resources, protocol version, ports, annotations</p>
+        </div>
+      </div>
+      <div class="wh-arrow" style="color:#7f1d1d;">▼</div>
+      <div class="wh-step wh-3">
+        <div class="wh-num">4</div>
+        <div class="wh-content">
+          <strong>Validating Webhook (Validation)</strong>
+          <p>Checks predictor exists, storageUri valid, resources sane. Rejects if invalid.</p>
+        </div>
+      </div>
+      <div class="wh-arrow" style="color:#78350f;">▼</div>
+      <div class="wh-step wh-4">
+        <div class="wh-num">5</div>
+        <div class="wh-content">
+          <strong>Stored in etcd</strong>
+          <p>Validated object persisted. Controller's watch cache gets notified.</p>
+        </div>
+      </div>
+      <div class="wh-arrow" style="color:#065f46;">▼</div>
+      <div class="wh-step wh-5">
+        <div class="wh-num">6</div>
+        <div class="wh-content">
+          <strong>Controller Reconciles</strong>
+          <p>Reconcile() creates Deployments, Services, Ingress, Autoscalers, etc.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───── MANAGER ───── -->
+  <div class="manager-section">
+    <h2>The Manager — Wiring It All Together</h2>
+    <div class="manager-box">
+      <div class="manager-grid">
+        <div class="mgr-card mgr-ctrl">
+          <h4>Controllers</h4>
+          <ul>
+            <li>InferenceService controller</li>
+            <li>InferenceGraph controller</li>
+            <li>TrainedModel controller</li>
+            <li>ClusterServingRuntime controller</li>
+            <li>LocalModel controllers</li>
+            <li>LLMInferenceService controller</li>
+          </ul>
+        </div>
+        <div class="mgr-card mgr-hook">
+          <h4>Webhooks</h4>
+          <ul>
+            <li>InferenceService Defaulter</li>
+            <li>InferenceService Validator</li>
+            <li>ServingRuntime Validator</li>
+            <li>Pod Mutator (storage init, agent, creds)</li>
+            <li>LLMInferenceService webhooks</li>
+            <li>LocalModel Validators</li>
+          </ul>
+        </div>
+        <div class="mgr-card mgr-infra">
+          <h4>Infrastructure</h4>
+          <ul>
+            <li>K8s watch cache</li>
+            <li>Leader election (HA)</li>
+            <li>Metrics server (:8080)</li>
+            <li>Health probes (:8081)</li>
+          </ul>
+        </div>
+        <div class="mgr-card mgr-start">
+          <h4>Startup Sequence</h4>
+          <ul>
+            <li>1. Create Manager</li>
+            <li>2. Register CRD schemes</li>
+            <li>3. Setup all controllers</li>
+            <li>4. Setup all webhooks</li>
+            <li>5. Start (parallel)</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

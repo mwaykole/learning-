@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KServe — Model Storage Flow</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #e2e8f0;
+    min-height: 100vh;
+    padding: 40px 20px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 2rem;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, #38bdf8, #818cf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 0.95rem;
+    margin-bottom: 40px;
+  }
+  .flow-container {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  /* ── Storage provider row ── */
+  .providers {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 0;
+  }
+  .provider {
+    width: 150px;
+    border-radius: 14px;
+    padding: 18px 12px;
+    text-align: center;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: default;
+    position: relative;
+  }
+  .provider:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+  }
+  .provider .icon { font-size: 2.2rem; margin-bottom: 6px; }
+  .provider .name { font-weight: 700; font-size: 0.95rem; margin-bottom: 4px; }
+  .provider .uri  { font-size: 0.72rem; color: rgba(255,255,255,0.7); font-family: 'Fira Code', monospace; word-break: break-all; }
+
+  .p-s3    { background: linear-gradient(135deg, #FF9900, #e68a00); }
+  .p-gcs   { background: linear-gradient(135deg, #4285F4, #3367d6); }
+  .p-azure { background: linear-gradient(135deg, #0078D4, #005a9e); }
+  .p-pvc   { background: linear-gradient(135deg, #326CE5, #2553b7); }
+  .p-http  { background: linear-gradient(135deg, #6B7280, #4b5563); }
+  .p-oci   { background: linear-gradient(135deg, #8B5CF6, #7c3aed); }
+
+  /* ── Arrow connector ── */
+  .arrow-down {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 0;
+  }
+  .arrow-down .shaft {
+    width: 4px;
+    height: 36px;
+    background: linear-gradient(180deg, #38bdf8, #818cf8);
+    border-radius: 2px;
+  }
+  .arrow-down .head {
+    width: 0; height: 0;
+    border-left: 12px solid transparent;
+    border-right: 12px solid transparent;
+    border-top: 14px solid #818cf8;
+  }
+
+  /* ── Merge lines from providers to single arrow ── */
+  .merge-lines {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    height: 50px;
+  }
+  .merge-lines svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── Big step boxes ── */
+  .step-box {
+    border-radius: 18px;
+    padding: 28px 36px;
+    text-align: center;
+    max-width: 520px;
+    width: 100%;
+    position: relative;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .step-box:hover {
+    transform: scale(1.03);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.35);
+  }
+  .step-box .step-icon { font-size: 2.6rem; margin-bottom: 8px; }
+  .step-box .step-title { font-size: 1.3rem; font-weight: 800; margin-bottom: 6px; }
+  .step-box .step-desc  { font-size: 0.88rem; color: rgba(255,255,255,0.8); line-height: 1.5; }
+  .step-box .step-tag {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 3px 12px;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: rgba(255,255,255,0.15);
+    color: rgba(255,255,255,0.9);
+  }
+
+  .box-initializer { background: linear-gradient(135deg, #059669, #10b981); }
+  .box-volume      { background: linear-gradient(135deg, #d97706, #f59e0b); }
+  .box-server      { background: linear-gradient(135deg, #dc2626, #ef4444); }
+
+  /* ── Legend ── */
+  .legend {
+    margin-top: 50px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 20px;
+    color: #94a3b8;
+    font-size: 0.82rem;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<h1>Model Storage Flow</h1>
+<p class="subtitle">How model artifacts travel from cloud storage into a running KServe pod</p>
+
+<div class="flow-container">
+
+  <!-- Row 1: Cloud storage providers -->
+  <div class="providers">
+    <div class="provider p-s3">
+      <div class="icon">☁️</div>
+      <div class="name">AWS S3</div>
+      <div class="uri">s3://bucket/model</div>
+    </div>
+    <div class="provider p-gcs">
+      <div class="icon">☁️</div>
+      <div class="name">Google Cloud Storage</div>
+      <div class="uri">gs://bucket/model</div>
+    </div>
+    <div class="provider p-azure">
+      <div class="icon">☁️</div>
+      <div class="name">Azure Blob</div>
+      <div class="uri">https://*.blob.core.windows.net</div>
+    </div>
+    <div class="provider p-pvc">
+      <div class="icon">💾</div>
+      <div class="name">PVC</div>
+      <div class="uri">Persistent Volume Claim</div>
+    </div>
+    <div class="provider p-http">
+      <div class="icon">🌐</div>
+      <div class="name">HTTP / HTTPS</div>
+      <div class="uri">https://host/path/model</div>
+    </div>
+    <div class="provider p-oci">
+      <div class="icon">📦</div>
+      <div class="name">OCI Registry</div>
+      <div class="uri">oci://registry/model:tag</div>
+    </div>
+  </div>
+
+  <!-- Merge arrow -->
+  <div class="arrow-down" style="margin-top: 12px;">
+    <div class="shaft" style="height: 48px; background: linear-gradient(180deg, #818cf8, #10b981);"></div>
+    <div class="head" style="border-top-color: #10b981;"></div>
+  </div>
+
+  <!-- Step 1: Storage Initializer -->
+  <div class="step-box box-initializer">
+    <div class="step-icon">⚙️</div>
+    <div class="step-title">Storage Initializer</div>
+    <div class="step-desc">
+      Runs as an <strong>init container</strong> (or sidecar agent).<br/>
+      Downloads model artifacts from the configured <code>storageUri</code><br/>
+      using credentials from the matched <code>ClusterStorageContainer</code>.
+    </div>
+    <span class="step-tag">init container / sidecar</span>
+  </div>
+
+  <!-- Arrow -->
+  <div class="arrow-down">
+    <div class="shaft" style="background: linear-gradient(180deg, #10b981, #f59e0b);"></div>
+    <div class="head" style="border-top-color: #f59e0b;"></div>
+  </div>
+
+  <!-- Step 2: Local volume -->
+  <div class="step-box box-volume">
+    <div class="step-icon">📂</div>
+    <div class="step-title">/mnt/models/</div>
+    <div class="step-desc">
+      Model files are written to a shared <strong>emptyDir volume</strong><br/>
+      mounted in the pod. Both init container and main container see this path.
+    </div>
+    <span class="step-tag">emptyDir volume</span>
+  </div>
+
+  <!-- Arrow -->
+  <div class="arrow-down">
+    <div class="shaft" style="background: linear-gradient(180deg, #f59e0b, #ef4444);"></div>
+    <div class="head" style="border-top-color: #ef4444;"></div>
+  </div>
+
+  <!-- Step 3: Model Server -->
+  <div class="step-box box-server">
+    <div class="step-icon">🚀</div>
+    <div class="step-title">Model Server</div>
+    <div class="step-desc">
+      The <strong>kserve-container</strong> loads the model from <code>/mnt/models</code><br/>
+      into memory and begins serving V1/V2 prediction requests.
+    </div>
+    <span class="step-tag">kserve-container</span>
+  </div>
+
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#FF9900"></div> AWS S3</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#4285F4"></div> GCS</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#0078D4"></div> Azure</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#326CE5"></div> PVC</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#6B7280"></div> HTTP</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#8B5CF6"></div> OCI</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div> Storage Initializer</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div> Local Volume</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div> Model Server</div>
+</div>
+
+</body>
+</html>
